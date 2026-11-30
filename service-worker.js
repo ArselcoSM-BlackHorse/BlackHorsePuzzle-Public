@@ -1,7 +1,7 @@
 // Import cache assets
 importScripts('cache-assets.js');
 
-const BACKEND_URL = 'https://l1s1v2-backend-paypalblackhorsepuzzle.onrender.com';
+const BACKEND_URL = 'https://backend-paypalblackhorsepuzzle.onrender.com';
 const CACHE_NAME = 'blackhorse-seri1-v1-20251116-2';
 //const urlsToCache = [
 // 🎯 ASSETS UNTUK SERI 1 SAJA (10 PUZZLES)
