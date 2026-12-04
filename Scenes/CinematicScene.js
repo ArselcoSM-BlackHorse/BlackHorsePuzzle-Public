@@ -16,6 +16,8 @@ class CinematicScene extends Phaser.Scene {
   create() {
     this._level01EntryAttempt = null;
     this._finishingCinematic = false;
+    this._cinematicRun = {};
+    this._paymentStatusPrefetch = null;
     if (localStorage.getItem('email')) {
       const loginBox = document.getElementById('loginBox');
       const logoutBtn = document.getElementById('logoutBtn');
@@ -61,16 +63,13 @@ class CinematicScene extends Phaser.Scene {
       video.setScale(scale);
       video.setInteractive();
       showEscText();
+      const duration = Number(video.getDuration ? video.getDuration() : 0);
+      const delay = Number.isFinite(duration) && duration > 5 ? (duration - 5) * 1000 : 0;
+      this.time.delayedCall(delay, () => this.prefetchLevel01Status());
     });
 
     video.setMute(false);
     video.play(false);
-
-    video.once('play', () => {
-      const duration = video.getDuration ? video.getDuration() : 20;
-      const showAt = Math.max(0, (duration - 5) * 1000);
-      void showAt;
-    });
 
     video.once('complete', () => {
       if (localStorage.getItem('email')) {
@@ -92,15 +91,31 @@ class CinematicScene extends Phaser.Scene {
     window.onCinematicLoginSuccess = onCinematicLoginSuccess;
     this.events.once('shutdown', () => {
       this._level01EntryAttempt = null;
+      this._cinematicRun = null;
+      this._paymentStatusPrefetch = null;
       if (window.onCinematicLoginSuccess === onCinematicLoginSuccess) {
         delete window.onCinematicLoginSuccess;
       }
     });
   }
 
+  prefetchLevel01Status() {
+    const email = localStorage.getItem('email');
+    if (!email || localStorage.getItem('user_logged_in') !== 'true' ||
+        typeof window.prefetchPaymentStatusFromBackend !== 'function') return;
+
+    this._paymentStatusPrefetch = {
+      email,
+      backendUrl: (window.BACKEND_URL || '').trim().replace(/\/+$/, ''),
+      result: window.prefetchPaymentStatusFromBackend(email)
+    };
+  }
+
   async finishCinematic(video) {
     if (this._finishingCinematic) return;
     this._finishingCinematic = true;
+    const run = this._cinematicRun;
+    const isCurrentRun = () => this._cinematicRun === run && this.sys.settings.active;
     localStorage.setItem('bh_cinematic_seen', 'true');
     const status = this.add.text(this.cameras.main.centerX, this.cameras.main.centerY,
       'Preparing Level 01... Tap here or press ESC to return', {
@@ -108,11 +123,13 @@ class CinematicScene extends Phaser.Scene {
         color: '#fff',
         backgroundColor: '#222',
         padding: { x: 12, y: 8 }
-      }).setOrigin(0.5).setDepth(100).setInteractive({ useHandCursor: true });
+      }).setOrigin(0.5).setDepth(100).setVisible(false);
     status.on('pointerdown', () => {
       if (video && video.destroy) video.destroy();
       this.scene.start('SplashScene');
     });
+    const showStatus = () => status.setVisible(true).setInteractive({ useHandCursor: true });
+    this.time.delayedCall(1000, showStatus);
     try {
       const email = localStorage.getItem('email');
       const splash = this.scene.get('SplashScene');
@@ -120,18 +137,20 @@ class CinematicScene extends Phaser.Scene {
           !splash || typeof splash.handleLevel01Click !== 'function') {
         throw new Error('Unable to prepare Level 01: login or SplashScene is unavailable.');
       }
-      const started = await splash.handleLevel01Click(email, null, null, this);
-      if (!started && this.sys.settings.active) {
+      const started = await splash.handleLevel01Click(email, null, null, this, this._paymentStatusPrefetch);
+      if (!started && isCurrentRun()) {
         status.setText('Unable to enter Level 01. Tap here or press ESC to return.');
+        showStatus();
         console.error('Cinematic could not start Level01Scene.');
       }
     } catch (error) {
       console.error('Cinematic transition failed:', error);
-      if (this.sys.settings.active) {
+      if (isCurrentRun()) {
         status.setText('Unable to enter Level 01. Tap here or press ESC to return.');
+        showStatus();
       }
     } finally {
-      if (this.sys.settings.active) this._finishingCinematic = false;
+      if (isCurrentRun()) this._finishingCinematic = false;
     }
   }
  
