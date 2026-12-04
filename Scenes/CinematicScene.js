@@ -14,6 +14,8 @@ class CinematicScene extends Phaser.Scene {
   }
 
   create() {
+    this._level01EntryAttempt = null;
+    this._finishingCinematic = false;
     if (localStorage.getItem('email')) {
       const loginBox = document.getElementById('loginBox');
       const logoutBtn = document.getElementById('logoutBtn');
@@ -70,9 +72,9 @@ class CinematicScene extends Phaser.Scene {
       void showAt;
     });
 
-    video.on('complete', () => {
+    video.once('complete', () => {
       if (localStorage.getItem('email')) {
-        this.scene.start('Level01Scene');
+        this.finishCinematic(video);
       } else {
         this.scene.start('SplashScene');
       }
@@ -83,17 +85,54 @@ class CinematicScene extends Phaser.Scene {
       this.scene.start('SplashScene');
     });
 
-    window.onCinematicLoginSuccess = () => {
+    const onCinematicLoginSuccess = () => {
       hideLoginBox();
       this.finishCinematic(video);
     };
+    window.onCinematicLoginSuccess = onCinematicLoginSuccess;
+    this.events.once('shutdown', () => {
+      this._level01EntryAttempt = null;
+      if (window.onCinematicLoginSuccess === onCinematicLoginSuccess) {
+        delete window.onCinematicLoginSuccess;
+      }
+    });
   }
 
-  finishCinematic(video) {
+  async finishCinematic(video) {
+    if (this._finishingCinematic) return;
+    this._finishingCinematic = true;
     localStorage.setItem('bh_cinematic_seen', 'true');
-    this.cameras.main.fadeOut(800, 0, 0, 0);
-    if (video && video.destroy) video.destroy();
-    this.scene.start('Level01Scene');
+    const status = this.add.text(this.cameras.main.centerX, this.cameras.main.centerY,
+      'Preparing Level 01... Tap here or press ESC to return', {
+        font: '24px Arial',
+        color: '#fff',
+        backgroundColor: '#222',
+        padding: { x: 12, y: 8 }
+      }).setOrigin(0.5).setDepth(100).setInteractive({ useHandCursor: true });
+    status.on('pointerdown', () => {
+      if (video && video.destroy) video.destroy();
+      this.scene.start('SplashScene');
+    });
+    try {
+      const email = localStorage.getItem('email');
+      const splash = this.scene.get('SplashScene');
+      if (!email || localStorage.getItem('user_logged_in') !== 'true' ||
+          !splash || typeof splash.handleLevel01Click !== 'function') {
+        throw new Error('Unable to prepare Level 01: login or SplashScene is unavailable.');
+      }
+      const started = await splash.handleLevel01Click(email, null, null, this);
+      if (!started && this.sys.settings.active) {
+        status.setText('Unable to enter Level 01. Tap here or press ESC to return.');
+        console.error('Cinematic could not start Level01Scene.');
+      }
+    } catch (error) {
+      console.error('Cinematic transition failed:', error);
+      if (this.sys.settings.active) {
+        status.setText('Unable to enter Level 01. Tap here or press ESC to return.');
+      }
+    } finally {
+      if (this.sys.settings.active) this._finishingCinematic = false;
+    }
   }
  
 }
