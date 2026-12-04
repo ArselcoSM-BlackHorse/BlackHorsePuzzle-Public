@@ -6,7 +6,7 @@ class CinematicScene extends Phaser.Scene {
   preload() {
     this.load.video(
       'bh-cinematic',
-      'Puzzle-Assets/Video/BlackHorseCinematic.mp4',
+      'Puzzle-Assets/Video/BlackHorseCinematicWithSound-compressed.mp4',
       'loadeddata',
       false,
       true
